@@ -60,7 +60,15 @@ final class EmulatorEngine: ObservableObject {
         }
     }
 
-    func startInstance(_ avd: AvdInstance, enableWebcam: Bool = true, cores: Int = 4, ramMb: Int = 3072) {
+    func startInstance(
+        _ avd: AvdInstance,
+        enableWebcam: Bool = true,
+        enableKeyboard: Bool = true,
+        enableMicrophone: Bool = true,
+        cores: Int = 4,
+        ramMb: Int = 3072
+    ) {
+        configureAvdHardware(avdName: avd.name, enableKeyboard: enableKeyboard, enableMicrophone: enableMicrophone)
         var args = [
             "-avd", avd.name,
             "-gpu", "auto",
@@ -72,10 +80,30 @@ final class EmulatorEngine: ObservableObject {
         }
         do {
             try ShellRunner.spawnDetached(executable: ShellRunner.emulatorPath, arguments: args)
-            statusMessage = "Booting \(avd.name) (Play Store + Metal GPU\(enableWebcam ? " + Mac Webcam" : ""))..."
+            statusMessage = "Booting \(avd.name) (Play Store + Metal GPU\(enableWebcam ? " + Webcam" : "")\(enableMicrophone ? " + Mic" : "")\(enableKeyboard ? " + Keyboard" : ""))..."
         } catch {
             statusMessage = "Failed to launch \(avd.name): \(error.localizedDescription)"
         }
+    }
+
+    private func configureAvdHardware(avdName: String, enableKeyboard: Bool, enableMicrophone: Bool) {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let configPath = "\(home)/.android/avd/\(avdName).avd/config.ini"
+        guard let raw = try? String(contentsOfFile: configPath, encoding: .utf8) else { return }
+
+        var lines = raw.components(separatedBy: .newlines)
+        func setIniKey(_ key: String, _ value: String) {
+            if let idx = lines.firstIndex(where: { $0.hasPrefix("\(key)=") }) {
+                lines[idx] = "\(key)=\(value)"
+            } else {
+                lines.append("\(key)=\(value)")
+            }
+        }
+        setIniKey("hw.keyboard", enableKeyboard ? "yes" : "no")
+        setIniKey("hw.audioInput", enableMicrophone ? "yes" : "no")
+        setIniKey("hw.audioOutput", "yes")
+
+        try? lines.joined(separator: "\n").write(toFile: configPath, atomically: true, encoding: .utf8)
     }
 
     func stopInstance(_ avd: AvdInstance) async {
@@ -108,6 +136,9 @@ final class EmulatorEngine: ObservableObject {
             ],
             input: "no\n"
         )
+        if res.exitCode == 0 {
+            configureAvdHardware(avdName: clean, enableKeyboard: true, enableMicrophone: true)
+        }
         statusMessage = res.exitCode == 0 ? "Created Play Store AVD: \(clean)" : res.output
         await refresh()
         isBusy = false

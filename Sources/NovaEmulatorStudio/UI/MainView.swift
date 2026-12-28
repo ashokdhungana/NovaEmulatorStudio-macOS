@@ -8,6 +8,9 @@ struct MainView: View {
     @State private var newAvdName = ""
     @State private var snapshotTag = "clean_playstore"
     @State private var enableWebcam = true
+    @State private var enableKeyboard = true
+    @State private var enableMicrophone = true
+    @State private var keyboardInputText = ""
     @State private var cpuCores = 4
     @State private var ramMb = 3072
 
@@ -82,8 +85,15 @@ struct MainView: View {
                 .tag(avd.name)
                 .contextMenu {
                     if !avd.isRunning {
-                        Button("Start (Play Store + Webcam)") {
-                            engine.startInstance(avd, enableWebcam: enableWebcam, cores: cpuCores, ramMb: ramMb)
+                        Button("Start (Play Store + Webcam + Mic + Keyboard)") {
+                            engine.startInstance(
+                                avd,
+                                enableWebcam: enableWebcam,
+                                enableKeyboard: enableKeyboard,
+                                enableMicrophone: enableMicrophone,
+                                cores: cpuCores,
+                                ramMb: ramMb
+                            )
                         }
                     } else {
                         Button("Stop") {
@@ -138,8 +148,15 @@ struct MainView: View {
                         }
                         .buttonStyle(.bordered)
                     } else {
-                        Button("Boot with Mac Webcam") {
-                            engine.startInstance(avd, enableWebcam: enableWebcam, cores: cpuCores, ramMb: ramMb)
+                        Button("Boot (Webcam + Mic + Keyboard)") {
+                            engine.startInstance(
+                                avd,
+                                enableWebcam: enableWebcam,
+                                enableKeyboard: enableKeyboard,
+                                enableMicrophone: enableMicrophone,
+                                cores: cpuCores,
+                                ramMb: ramMb
+                            )
                             Task {
                                 try? await Task.sleep(nanoseconds: 4_000_000_000)
                                 await engine.refresh()
@@ -150,22 +167,28 @@ struct MainView: View {
                 }
 
                 // Hardware / Launch Options
-                GroupBox("Virtual Hardware & Camera") {
-                    HStack(spacing: 16) {
-                        Toggle("MacBook Webcam -> Android Camera", isOn: $enableWebcam)
-                        Spacer()
-                        Picker("CPU", selection: $cpuCores) {
-                            Text("2 Cores").tag(2)
-                            Text("4 Cores").tag(4)
-                            Text("6 Cores").tag(6)
+                GroupBox("Virtual Hardware, Camera, Mic & Laptop Keyboard") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 14) {
+                            Toggle("MacBook Webcam -> Camera", isOn: $enableWebcam)
+                            Toggle("Mac Mic -> Phone Mic", isOn: $enableMicrophone)
+                            Toggle("Laptop Keyboard (hw.keyboard)", isOn: $enableKeyboard)
                         }
-                        .frame(width: 120)
-                        Picker("RAM", selection: $ramMb) {
-                            Text("2 GB").tag(2048)
-                            Text("3 GB").tag(3072)
-                            Text("4 GB").tag(4096)
+                        HStack(spacing: 16) {
+                            Spacer()
+                            Picker("CPU", selection: $cpuCores) {
+                                Text("2 Cores").tag(2)
+                                Text("4 Cores").tag(4)
+                                Text("6 Cores").tag(6)
+                            }
+                            .frame(width: 120)
+                            Picker("RAM", selection: $ramMb) {
+                                Text("2 GB").tag(2048)
+                                Text("3 GB").tag(3072)
+                                Text("4 GB").tag(4096)
+                            }
+                            .frame(width: 120)
                         }
-                        .frame(width: 120)
                     }
                     .padding(4)
                 }
@@ -196,6 +219,36 @@ struct MainView: View {
                                 .textSelection(.enabled)
                                 .padding(.top, 4)
                         }
+                    }
+
+                    // Laptop Keyboard -> Phone Input
+                    GroupBox("Laptop Keyboard -> Phone Input") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                TextField("Type text to send to phone...", text: $keyboardInputText)
+                                    .textFieldStyle(.roundedBorder)
+                                    .onSubmit {
+                                        let text = keyboardInputText
+                                        guard !text.isEmpty else { return }
+                                        keyboardInputText = ""
+                                        Task { await qa.sendKeyboardText(serial: serial, text: text) }
+                                    }
+                                Button("Send Text") {
+                                    let text = keyboardInputText
+                                    guard !text.isEmpty else { return }
+                                    keyboardInputText = ""
+                                    Task { await qa.sendKeyboardText(serial: serial, text: text) }
+                                }
+                            }
+                            HStack(spacing: 8) {
+                                Button("Enter") { Task { await qa.sendKeyEvent(serial: serial, keyCode: 66) } }
+                                Button("Backspace") { Task { await qa.sendKeyEvent(serial: serial, keyCode: 67) } }
+                                Button("Back") { Task { await qa.sendKeyEvent(serial: serial, keyCode: 4) } }
+                                Button("Home") { Task { await qa.sendKeyEvent(serial: serial, keyCode: 3) } }
+                                Button("Recents") { Task { await qa.sendKeyEvent(serial: serial, keyCode: 187) } }
+                            }
+                        }
+                        .padding(4)
                     }
 
                     // Snapshots + APK Drop

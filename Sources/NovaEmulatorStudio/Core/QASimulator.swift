@@ -72,6 +72,37 @@ final class QASimulator: ObservableObject {
             : res.output
     }
 
+    func sendKeyboardText(serial: String, text: String) async {
+        let escaped = escapeForAdbInputText(text)
+        let res = await ShellRunner.run(
+            executable: ShellRunner.adbPath,
+            arguments: ["-s", serial, "shell", "input", "text", escaped]
+        )
+        lastActionResult = res.exitCode == 0 ? "Sent keyboard text to phone" : res.output
+    }
+
+    func sendKeyEvent(serial: String, keyCode: Int) async {
+        let res = await ShellRunner.run(
+            executable: ShellRunner.adbPath,
+            arguments: ["-s", serial, "shell", "input", "keyevent", "\(keyCode)"]
+        )
+        lastActionResult = res.exitCode == 0 ? "Sent key \(keyCode)" : res.output
+    }
+
+    private func escapeForAdbInputText(_ input: String) -> String {
+        var out = ""
+        for ch in input {
+            if ch == " " {
+                out += "%s"
+            } else if "\"'\\&|;<>()$`".contains(ch) {
+                out += "\\\(ch)"
+            } else {
+                out.append(ch)
+            }
+        }
+        return out
+    }
+
     func startLogcat(serial: String) {
         stopLogcat()
         logcatLines = []
