@@ -21,7 +21,21 @@ final class EmulatorEngine: ObservableObject {
     }
 
     func refresh() async {
+        guard FileManager.default.fileExists(atPath: ShellRunner.emulatorPath) else {
+            instances = []
+            selectedAvdName = nil
+            statusMessage = "Android Emulator binary missing at \(ShellRunner.emulatorPath). Install 'emulator' and a Play Store system image via sdkmanager."
+            return
+        }
+
         let avdRes = await ShellRunner.run(executable: ShellRunner.emulatorPath, arguments: ["-list-avds"])
+        guard avdRes.exitCode == 0 else {
+            instances = []
+            selectedAvdName = nil
+            statusMessage = avdRes.output
+            return
+        }
+
         let names = avdRes.output
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
